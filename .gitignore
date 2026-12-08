@@ -132,3 +132,17 @@ dmypy.json
 
 # tgcli backup output (contains user emails)
 twingate-backup-*/
+twingate-prerestore-*/
+restore_report_*.csv
+remove_report_*.csv
+
+# Claude Code local settings (machine-specific, may hold personal paths)
+.claude/settings.local.json
+
+# Customer work files and scratch scripts kept next to the repo (contain customer data)
+/*.csv
+/*.zip
+/upwind_consolidation*/
+/tg_*.py
+/twingate_freshservice_webhook.py
+/zis9QCje
