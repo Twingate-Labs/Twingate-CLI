@@ -4,15 +4,19 @@ This file is for AI coding assistants (Claude Code, Claude, Copilot, Cursor and 
 help an administrator **run `tgcli`** against a Twingate tenant, or that help a developer
 **change the code** in this repository. Human readers should start with [README.md](README.md).
 
-`tgcli` is a command-line client for the Twingate Admin API. It can change a live tenant,
-including deleting Resources, Groups and Remote Networks, so the rules in
+Read the warning banner in [README.md](README.md) and pass it on: `tgcli` is a community tool,
+provided as-is with no support or warranty, and not a supported Twingate product or official
+documentation. It is a command-line client for the Twingate Admin API and can change a live
+tenant, including deleting Resources, Groups and Remote Networks, so the rules in
 [Secrets and live changes](#secrets-and-live-changes) matter more than anything else here.
 Official product documentation lives at <https://www.twingate.com/docs>. When this repository
 and the official documentation disagree, the official documentation wins. Tell the admin about
 the disagreement.
 
-The project is released under the Apache License 2.0 (see [LICENSE](LICENSE)). The software is
-provided "as is", without warranty. Remind the admin to try anything new on a test tenant first.
+Use is governed by the [Apache License 2.0](LICENSE), including its "AS IS", no-warranty
+(Section 7) and limitation-of-liability (Section 8) terms. Remind the admin to try anything new
+on a non-production tenant first, and do not describe `tgcli` as supported or endorsed by
+Twingate.
 
 ## What this repository contains
 

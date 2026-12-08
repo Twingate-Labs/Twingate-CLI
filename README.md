@@ -1,5 +1,14 @@
 # Twingate Admin CLI
 
+> [!WARNING]
+> ⚠️ **Community tool: provided as-is, with no support or warranty.** `tgcli` is not a supported
+> Twingate product and is not official Twingate documentation. It can change and delete things in
+> a live tenant. Read the dry-run output, use a read-only API key unless you need to change
+> something, and try new commands on a non-production tenant before you rely on them. Use is
+> governed by the [Apache License 2.0](LICENSE), including its "AS IS", no-warranty (Section 7) and
+> limitation-of-liability (Section 8) terms. For the official product documentation, see
+> [twingate.com/docs](https://www.twingate.com/docs).
+
 A command-line interface for the [Twingate](https://www.twingate.com) Admin API. Manage your resources, devices, users, groups, connectors, networks, service accounts, and more — directly from your terminal.
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
@@ -1111,14 +1120,32 @@ python -m pytest --no-cov
 
 ```
 src/tgcli/
-├── client/        # HTTP client, session management, exceptions
-├── commands/      # One file per command group (Typer apps)
-├── output/        # Formatter + per-entity transformers
-├── queries/       # GraphQL query/mutation constants
-├── validators/    # Input validation helpers
-└── utils/         # Shared utilities (FQDN matching etc.)
+├── main.py          # Root Typer app: registers the command groups and the global -s / -f / -l options
+├── client/          # HTTP client (retries on 429), session storage in the OS keychain, exceptions
+├── commands/        # One file per command group (Typer apps); each is a thin layer over queries and the modules below
+├── queries/         # GraphQL query and mutation constants, one file per entity (backup.py lists what a backup reads;
+│                    #   importing.py and restoring.py hold the writes used by import and restore)
+├── output/          # Formatter (JSON / CSV / DF) and one transformer per entity that flattens API replies
+├── importer/        # `tgcli import`: load.py reads the file, state.py reads the tenant, plan.py decides, sync.py
+│                    #   compares for --sync, apply.py writes, report.py writes the CSV report
+├── backup.py        # `tgcli backup`: read the whole tenant and write the JSON files and manifest
+├── backup_diff.py   # `tgcli backup diff`: offline comparison of two backups
+├── restore.py       # `tgcli restore`: plan the changes that put a tenant back the way a backup had it
+├── removal.py       # `tgcli remove`: plan and carry out removals from a file
+├── bypass.py        # `tgcli resource bypass`: convert Resources to bypass Twingate
+├── resolve.py       # Lets options that take an ID also take an exact name
+├── pagination.py    # Cursor pagination for nested GraphQL lists
+├── completion.py    # Shell completion (commands, flags, and the values of --group and --session)
+├── textio.py        # Files and output streams that behave the same on Windows as elsewhere (UTF-8)
+├── validators/      # Input validation helpers (ports, protocols, keys, users, networks)
+└── utils/           # Shared utilities (FQDN matching, resource ordering)
 tests/
-├── commands/      # Command-level integration tests (CliRunner)
-├── conftest.py    # Shared fixtures (mock keyring, sample data)
-└── test_*.py      # Unit tests
+├── commands/        # Command-level tests (typer CliRunner) against a fake tenant
+├── importer/        # Tests for the import loader, planner, sync and apply steps, with their own fake API
+├── fake_tenant.py   # A fake Twingate API (small pages, so pagination is always exercised) used by the backup and command tests
+├── conftest.py      # Shared fixtures (mock keyring, plain help output, sample data)
+└── test_*.py        # Unit tests for the modules above
+examples/            # CSV templates for `tgcli import` and a sample file for `tgcli remove`
+scripts/             # Stand-alone helper scripts
+AGENTS.md            # Guidance for AI assistants that run or change tgcli
 ```
