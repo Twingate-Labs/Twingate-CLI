@@ -11,7 +11,7 @@ from tgcli.backup_diff import Backup
 from tgcli.importer.apply import apply_plan, write_count
 from tgcli.importer.load import SERVICE_ACCOUNT
 from tgcli.importer.plan import BLOCKED, CREATE, EXISTS, SKIP, UPDATE, Ref
-from tgcli.restore import build_plan
+from tgcli.restore import build_plan, loosening
 
 ALL = {"policy": "ALLOW_ALL", "ports": []}
 PROTOCOLS = {"allowIcmp": True, "tcp": ALL, "udp": ALL}
@@ -1229,6 +1229,68 @@ class TestDevices:
         assert r.status == "error" and "cannot be unverified" in r.error
 
 
+class TestNamedAndLoosening:
+    """A plain restore names what differs (up to 10) and says how much of it would make access less strict."""
+
+    def many_devices(self, n, **kw):
+        devices = [{**DEVICE, "id": f"D{i}", "name": f"Laptop{i}", "serialNumber": f"SN{i}"} for i in range(n)]
+        return {**healthy(), "devices": devices}, damaged(devices=lambda _: [{**d, **kw} for d in devices])
+
+    def test_differing_devices_are_named_with_their_owner_and_what_changed(self):
+        backup, current = self.many_devices(2, isTrusted=False)
+        (sentence,) = [s for s in plan_for(backup, current).left_alone if "differ" in s]
+        assert "2 devices differ" in sentence and "Laptop0 of u1@x.com: trusted" in sentence and "Laptop1 of u1@x.com: trusted" in sentence
+
+    def test_a_long_list_is_cut_after_ten_names(self):
+        backup, current = self.many_devices(13, isTrusted=False)
+        (sentence,) = [s for s in plan_for(backup, current).left_alone if "differ" in s]
+        assert "Laptop9" in sentence and "Laptop10" not in sentence and "and 3 more" in sentence
+
+    def test_the_sentence_counts_the_changes_that_would_loosen_security(self):
+        backup, current = self.many_devices(2, isTrusted=False, activeState="BLOCKED")
+        (sentence,) = [s for s in plan_for(backup, current).left_alone if "differ" in s]
+        assert "4 of the changes would loosen security (2 trusted, 2 unblocked)" in sentence
+
+    def test_blocking_a_device_is_not_counted_as_loosening(self):
+        backup, current = self.many_devices(1, isTrusted=True, activeState="ACTIVE")
+        backup["devices"][0].update(activeState="BLOCKED", isTrusted=False)
+        (sentence,) = [s for s in plan_for(backup, current).left_alone if "differ" in s]
+        assert "loosen" not in sentence
+
+    @pytest.mark.parametrize("now,wanted,loosens", [
+        ("BLOCKED", "ACTIVE", ["unblocked"]), ("ARCHIVED", "ACTIVE", ["unarchived"]), ("ARCHIVED", "BLOCKED", ["unarchived"]),
+        ("BLOCKED", "ARCHIVED", []), ("ACTIVE", "BLOCKED", []), ("ACTIVE", "ARCHIVED", []),
+    ])
+    def test_only_a_move_to_a_less_strict_state_counts_as_loosening(self, now, wanted, loosens):
+        backup = {**healthy(), "devices": [{**DEVICE, "activeState": wanted}]}
+        current = damaged(devices=lambda _: [{**DEVICE, "activeState": now}])
+        r = row(plan_for(backup, current, include=frozenset({"devices"})), "device", "Laptop")
+        assert r.loosens == loosens
+
+    def test_users_are_named_with_roles_and_admin_grants_counted(self):
+        backup = {**healthy(), "users": [user(1, "ADMIN"), *healthy()["users"][1:]]}
+        (sentence,) = [s for s in plan_for(backup, healthy()).left_alone if "role" in s]
+        assert "u1@x.com: MEMBER to ADMIN" in sentence and "1 user would be made ADMIN" in sentence
+
+    def test_a_demotion_has_no_admin_note(self):
+        (sentence,) = [s for s in plan_for(healthy(), damaged(users=lambda us: [{**u, "role": "ADMIN"} if u["id"] == "U1" else u for u in us])).left_alone if "role" in s]
+        assert "ADMIN" in sentence and "would be made" not in sentence
+
+    def test_rows_carry_what_they_loosen_and_loosening_sums_them(self):
+        backup, current = self.many_devices(2, isTrusted=False, activeState="ARCHIVED")
+        backup = {**backup, "users": [user(1, "ADMIN"), *healthy()["users"][1:]]}
+        plan = plan_for(backup, current, include=frozenset({"devices", "roles"}))
+        assert [r.loosens for r in plan.rows if r.kind == "device"] == [["trusted", "unarchived"]] * 2
+        assert loosening(plan.rows) == "2 trusted, 2 unarchived, 1 made ADMIN"
+
+    def test_loosening_ignores_rows_that_are_skipped(self):
+        backup, current = self.many_devices(1, isTrusted=False)
+        plan = plan_for(backup, current, include=frozenset({"devices"}))
+        for r in plan.rows:
+            r.action = SKIP
+        assert loosening(plan.rows) == ""
+
+
 class TestRoles:
     def changed(self, role):
         return damaged(users=lambda users: [{**u, "role": role} if u["id"] == "U1" else u for u in users])
@@ -1236,7 +1298,7 @@ class TestRoles:
     def test_without_include_a_changed_role_is_only_reported(self):
         plan = plan_for({**healthy(), "users": [user(1, "ADMIN"), *healthy()["users"][1:]]}, healthy())
         assert not [r for r in plan.rows if r.kind == "user"]
-        assert any("1 user have another role" in s and "--include roles" in s for s in plan.left_alone)
+        assert any("1 user has another role" in s and "--include roles" in s for s in plan.left_alone)
 
     def test_with_include_the_role_is_put_back_and_an_admin_grant_is_flagged(self):
         backup = {**healthy(), "users": [user(1, "ADMIN"), *healthy()["users"][1:]]}

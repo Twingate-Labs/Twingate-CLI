@@ -3,7 +3,7 @@
 A command-line interface for the [Twingate](https://www.twingate.com) Admin API. Manage your resources, devices, users, groups, connectors, networks, service accounts, and more — directly from your terminal.
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
+![License](https://img.shields.io/badge/license-Apache%202.0-green)
 
 ---
 
@@ -106,7 +106,7 @@ pip install .
 tgcli auth login -a YOUR_API_KEY -t acme -s acme
 
 # Verify it worked
-tgcli -v                       # tgcli version 3.2.4
+tgcli -v                       # tgcli version 3.2.5
 tgcli -s acme resource list    # list all resources
 ```
 
@@ -930,7 +930,7 @@ tgcli -s acme restore ./backup --execute --include devices --include roles      
 - **It says what it did not look at.** A type the backup does not hold (an older backup has no `devices.json`) and what restore cannot do are named under "Not compared" and "Not touched". A backup whose files no longer match their checksums is refused for `--execute`, and a backup older than 30 days is flagged.
 - **Dry run first, then re-run.** The dry run prints each change and writes a report (`restore_report_<timestamp>.csv`). Applying the same restore twice is safe: after a successful one, the dry run finds nothing. The API allows about 20 writes a minute, so a big restore pauses when it is rate limited; if it gives up part way, run the same command again to finish.
 - **What cannot come back.** A service account's **keys** (a backup never holds the secrets): the row says to create new ones with `tgcli key create`. A **Connector** made again is a new, empty Connector, so it needs tokens and has to be deployed again. A **Gateway** is only made again when its certificate authorities still exist (found by ID, or by fingerprint if they were made again); a certificate authority can only be made from its certificate file, so otherwise the Gateway, and the resources that go through it, are blocked with the command to run first (`tgcli ca create`). A deleted **Security Policy** is only named, because the API has no way to create one; a group's own policy is restored with the group. A **device** that is gone registers again when its user signs in.
-- **Devices and roles are opt-in.** Putting a device's trust, blocked or archived state, or a user's role, back undoes security decisions made since the backup (a device blocked after an incident would be unblocked), so a plain restore only says how many differ. Add `--include devices` and/or `--include roles` to restore them; each change is listed first like any other, a role change that makes someone an administrator is flagged, and the API refuses to untrust a device whose serial number is verified (that row is an error and the device is left as it was).
+- **Devices and roles are opt-in.** Putting a device's trust, blocked or archived state, or a user's role, back undoes security decisions made since the backup (a device blocked after an incident would be unblocked), so a plain restore only reports them: it names the devices and users that differ (up to ten, then "and N more") and says how many of the changes would loosen security (trusted, unblocked, unarchived, made ADMIN). Add `--include devices` and/or `--include roles` to restore them; each change is listed first like any other, a role change that makes someone an administrator is flagged, the summary adds a line such as `Makes access less strict: 2 trusted, 1 made ADMIN` for what will be applied, and the API refuses to untrust a device whose serial number is verified (that row is an error and the device is left as it was).
 - **Lists are merged, not replaced.** The API replaces a DNS profile's domain lists and groups, and a web app's request headers, as a whole, so without `--prune` what the object has now is sent along with the backup's (nothing is cleared); with `--prune` it ends up with exactly the backup's.
 - **`--only`** takes `group:`, `resource:`, `network:`, `service-account:`, `gateway:<address>`, `connector:`, `dns-profile:`, `device:` and `user:<email>`.
 - **Exit codes.** `1` if anything failed or is blocked (in a dry run: would be blocked), or a guard stopped it; `0` otherwise.

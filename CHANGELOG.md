@@ -2,6 +2,18 @@
 
 All notable changes to `tgcli` are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [semantic versioning](https://semver.org/).
 
+## [3.2.5] - 2026-12-08
+
+### Changed
+
+- The licence is now the Apache License 2.0 (`LICENSE`, `pyproject.toml` and the README badge). They disagreed before: `LICENSE` held the GPL v3 while `pyproject.toml` and the badge said MIT.
+- `tgcli restore` names what differs in devices and roles. Without `--include devices` / `--include roles` it still changes nothing, but the "Not touched" line now lists the devices (with their owner) and users that differ, up to ten and then "and N more", and says how many of the changes would loosen security (trusted, unblocked, unarchived; users made ADMIN). With the include flags the summary adds `Makes access less strict: ...` for the changes that will be applied (or were).
+
+### Fixed
+
+- `restore --only` with a selector it does not understand now lists every kind it accepts (it named only group, resource and network).
+- The "Not touched" sentence for one device or user reads "1 device differs" and "1 user has", not "1 device differ" and "1 user have".
+
 ## [3.2.4] - 2026-11-18
 
 ### Changed

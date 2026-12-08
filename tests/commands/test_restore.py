@@ -284,6 +284,31 @@ class TestIncludeAndTheNewTypes:
         assert result.exit_code == 0 and "1 device differ" in result.output and "--include devices" in result.output
         assert api.writes == []
 
+    def test_a_dry_run_names_the_device_and_what_would_loosen_security(self, tmp_path):
+        world, api = self.blocked_device_api()
+        result = Run(tmp_path, api)(make_full_backup(tmp_path, world))
+        assert "Laptop" in result.output and "2 of the changes would loosen security (1 trusted, 1 unblocked)" in result.output
+
+    def test_the_summary_counts_what_an_include_makes_less_strict(self, tmp_path):
+        world, api = self.blocked_device_api()
+        api.users[0]["role"] = "MEMBER"
+        world["users"][0]["role"] = "ADMIN"
+        dry = Run(tmp_path, api)(make_full_backup(tmp_path, world), "--include", "devices", "--include", "roles")
+        assert "Makes access less strict: 1 trusted, 1 unblocked, 1 made ADMIN (when applied)." in dry.output
+        other = tmp_path / "e"
+        other.mkdir()
+        done = Run(other, api)(make_full_backup(other, world), "--execute", "--include", "devices", "--include", "roles", "--snapshot-dir", str(other / "snap"))
+        assert done.exit_code == 0, done.output
+        assert "Makes access less strict: 1 trusted, 1 unblocked, 1 made ADMIN." in done.output and "(when applied)" not in done.output
+
+    def test_a_restore_that_makes_nothing_less_strict_prints_no_such_line(self, tmp_path):
+        result = Run(tmp_path, to_api(full_world()))(make_full_backup(tmp_path, full_world()))
+        assert "less strict" not in result.output
+
+    def test_a_bad_only_lists_every_kind_it_accepts(self, tmp_path):
+        result = Run(tmp_path, to_api(full_world()))(make_backup(tmp_path), "--only", "nonsense")
+        assert result.exit_code == 1 and "device, user" in result.output and "gateway" in result.output
+
     def test_a_dry_run_reads_devices_only_when_the_backup_has_them(self, tmp_path):
         world, api = self.blocked_device_api()
         run = Run(tmp_path, api)

@@ -852,6 +852,41 @@ def _plan_dns_profiles(backup: list, current: list, groups: dict, current_groups
 # ---------------------------------------------------------------- devices and roles (only when asked for)
 
 
+MAX_NAMED = 10  # how many differing devices or users a sentence names before it says "and N more"
+
+
+def _device_loosens(item: dict, found: dict) -> list:
+    """What putting this device back would make less strict: trusting it, unblocking it, unarchiving it."""
+    loosens: list = []
+    if item.get("isTrusted") is True and found.get("isTrusted") is not True:
+        loosens.append("trusted")
+    now, wanted = found.get("activeState"), item.get("activeState")
+    if now == "BLOCKED" and wanted == "ACTIVE":
+        loosens.append("unblocked")
+    elif now == "ARCHIVED" and wanted in ("ACTIVE", "BLOCKED"):
+        loosens.append("unarchived")
+    return loosens
+
+
+def _count_phrase(labels: list) -> str:
+    """["trusted", "trusted", "unblocked"] -> "2 trusted, 1 unblocked" (in the order first seen)."""
+    counts: dict = {}
+    for label in labels:
+        counts[label] = counts.get(label, 0) + 1
+    return ", ".join(f"{n} {label}" for label, n in counts.items())
+
+
+def _named(entries: list) -> str:
+    """The first MAX_NAMED entries, then how many more."""
+    shown = "; ".join(entries[:MAX_NAMED])
+    return shown + (f"; and {len(entries) - MAX_NAMED} more" if len(entries) > MAX_NAMED else "")
+
+
+def loosening(rows: list) -> str:
+    """For the summary: what the device and role rows that will be applied make less strict, e.g. "2 trusted, 1 made ADMIN". "" when none."""
+    return _count_phrase([label for r in rows if r.action == UPDATE and r.kind in ("device", "user") for label in r.loosens])
+
+
 def _plan_devices(backup: list, current: list, plan: Plan, include: frozenset) -> None:
     """Put a device's trust and blocked / archived state back. A device that is gone registers again when its user signs in."""
     now = _by_id(current)
@@ -877,13 +912,21 @@ def _plan_devices(backup: list, current: list, plan: Plan, include: frozenset) -
     if gone:
         plan.left_alone.append(f"{_plural(gone, 'device')} in the backup no longer exist (a device registers again when its user signs in, so restore cannot make one)")
     if differing and "devices" not in include:
+        named = [
+            f"{_name(item)}{' of ' + found['user']['email'] if (found.get('user') or {}).get('email') else ''}: {', '.join(words)}"
+            for item, found, _, words in differing
+        ]
+        looser = [label for item, found, _, _ in differing for label in _device_loosens(item, found)]
+        loosening_note = f"; {len(looser)} of the changes would loosen security ({_count_phrase(looser)})" if looser else ""
         plan.left_alone.append(
-            f"{_plural(len(differing), 'device')} differ from the backup in trust or blocked / archived state; this undoes security decisions made since, so add `--include devices` to restore them"
+            f"{_plural(len(differing), 'device')} {'differs' if len(differing) == 1 else 'differ'} from the backup in trust or blocked / archived state ({_named(named)}){loosening_note}; "
+            "this undoes security decisions made since, so add `--include devices` to restore them"
         )
         return
     for item, found, steps, words in differing:
         plan.rows.append(Row(
             "device", _name(item), UPDATE, _item("devices.json", item), "; ".join(words), [], found["id"], steps=steps, backup_id=str(item["id"]),
+            loosens=_device_loosens(item, found),
         ))
 
 
@@ -892,8 +935,12 @@ def _plan_roles(backup: list, current: list, plan: Plan, include: frozenset) -> 
     pairs, _, _, _ = _pair(backup, current, lambda u: (u.get("email") or "").lower())
     differing = [(item, pairs[str(item["id"])]) for item in backup if str(item["id"]) in pairs and item.get("role") and item["role"] != pairs[str(item["id"])].get("role")]
     if differing and "roles" not in include:
+        named = [f"{item.get('email') or _name(item)}: {found.get('role')} to {item['role']}" for item, found in differing]
+        admins = sum(1 for item, _ in differing if item["role"] == "ADMIN")
+        admin_note = f"; {_plural(admins, 'user')} would be made ADMIN" if admins else ""
         plan.left_alone.append(
-            f"{_plural(len(differing), 'user')} have another role than in the backup; this undoes changes made since, so add `--include roles` to restore them"
+            f"{_plural(len(differing), 'user')} {'has' if len(differing) == 1 else 'have'} another role than in the backup ({_named(named)}){admin_note}; "
+            "this undoes changes made since, so add `--include roles` to restore them"
         )
         return
     for item, found in differing:
@@ -901,6 +948,7 @@ def _plan_roles(backup: list, current: list, plan: Plan, include: frozenset) -> 
         plan.rows.append(Row(
             "user", item.get("email") or _name(item), UPDATE, _item("users.json", item), f"role {found.get('role')} to {item['role']}", warnings, found["id"],
             steps=[Step(w.UPDATE_USER_ROLE, {"id": found["id"], "role": item["role"]}, "userRoleUpdate")], backup_id=str(item["id"]),
+            loosens=["made ADMIN"] if item["role"] == "ADMIN" else [],
         ))
 
 

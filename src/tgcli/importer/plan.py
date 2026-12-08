@@ -92,6 +92,7 @@ class Row:
     approvers_add: list = field(default_factory=list)  # group IDs (or Refs) to make approvers of a resource
     approvers_remove: list = field(default_factory=list)
     steps: list = field(default_factory=list)  # Steps, for the kinds of row that are not a network, group, resource or device
+    loosens: list = field(default_factory=list)  # restore of a device or role: what the row makes less strict ("trusted", "unblocked", "unarchived", "made ADMIN")
     # filled in by apply
     status: str = ""
     id: str = ""

@@ -16,7 +16,7 @@ from tgcli.commands.importing import FAILED, MAX_LISTED, RATE_LIMIT_PER_MINUTE, 
 from tgcli.importer.apply import DRY_RUN_STATUS, apply_plan, write_count
 from tgcli.importer.plan import CREATE, SKIP, UPDATE
 from tgcli.importer.report import write_report
-from tgcli.restore import OPT_IN, build_plan, read_keys
+from tgcli.restore import OPT_IN, build_plan, loosening, read_keys
 from tgcli.textio import check_writable
 
 OLD_BACKUP_DAYS = 30
@@ -40,7 +40,7 @@ def _select(rows: list, selectors: List[str]) -> None:
     for selector in selectors:
         kind, _, value = selector.partition(":")
         if kind not in ONLY_KINDS or not value:
-            typer.echo(f"Error: --only {selector!r} should look like group:<name or id>, resource:<name or id> or network:<name or id>. Nothing was changed.", err=True)
+            typer.echo(f"Error: --only {selector!r} should look like <kind>:<name or id>, where the kind is one of {', '.join(ONLY_KINDS)}. Nothing was changed.", err=True)
             raise typer.Exit(1)
         hits = [r for r in rows if r.kind == ONLY_KINDS[kind] and value in (r.name, r.backup_id, r.existing_id)]
         if not hits:
@@ -177,6 +177,9 @@ def restore(
     if not shown:
         typer.echo("Nothing differs from the backup in what restore covers.")
     _summary(rows, source="backup")
+    looser = loosening([r for r in rows if r.status not in FAILED])
+    if looser:
+        typer.echo(f"  Makes access less strict: {looser}{'' if execute else ' (when applied)'}.")
     after = [f"{n} {label}" for label, n in plan.created_after.items() if n]
     if after:
         typer.echo(f"Created since the backup, and left alone (restore never deletes): {', '.join(after)}.")
