@@ -16,10 +16,6 @@ jobs:
   test:
     name: ${{ matrix.os }} / Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
-    # Windows is reported but does not block a merge yet: the suite has never
-    # run there, so a first failure is a finding to fix, not a broken change.
-    # Remove this line once it has been green.
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     strategy:
       fail-fast: false
       matrix:
